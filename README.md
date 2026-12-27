@@ -30,6 +30,8 @@ Riprende l'idea di Rescatux (fermo dal 2021) con programmi che gli sviluppatori 
 **[Versione 0.1.0 "Boa"](https://github.com/fabiocarlettiryuw/tuxlifeguard/releases/tag/v0.1.0)**, una prima versione
 di prova: circa 3,1 GB, divisa in parti. Nella pagina ci sono le istruzioni per ricomporla e verificarla.
 
+La ISO intera, in un solo file, è su **[SourceForge](https://sourceforge.net/projects/tuxlifeguard/files/latest/download)**.
+
 **Non usarla su dati di cui non hai una copia.** Finora è stata provata solo in macchina virtuale.
 
 | Provato | Non ancora provato |

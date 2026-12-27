@@ -26,6 +26,8 @@ It follows the idea of Rescatux (inactive since 2021) with tools that are still 
 **[Version 0.1.0 "Boa"](https://github.com/fabiocarlettiryuw/tuxlifeguard/releases/tag/v0.1.0)**, a first test release:
 about 3.1 GB, split into parts. The page explains how to join and verify them.
 
+The whole ISO, as a single file, is on **[SourceForge](https://sourceforge.net/projects/tuxlifeguard/files/latest/download)**.
+
 **Do not use it on data you have no copy of.** So far it has been tested in virtual machines only. Not tested yet:
 real PCs, USB sticks, Secure Boot, GRUB repair on UEFI, Windows passwords.
 
