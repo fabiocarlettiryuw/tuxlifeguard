@@ -25,17 +25,20 @@ Riprende l'idea di Rescatux (fermo dal 2021) con programmi che gli sviluppatori 
 
 ![Menu di avvio](docs/avvio.png)
 
-## Stato: 0.1.0 "Boa", in sviluppo
+## Scarica
 
-La ISO pronta non è ancora pubblicata: per ora si costruisce dai sorgenti.
-**Non usarla su dati di cui non hai una copia.**
+**[Versione 0.1.0 "Boa"](https://github.com/fabiocarlettiryuw/tuxlifeguard/releases/tag/v0.1.0)**, una prima versione
+di prova: circa 3,1 GB, divisa in parti. Nella pagina ci sono le istruzioni per ricomporla e verificarla.
 
-| Provato in macchina virtuale | Non ancora provato |
+**Non usarla su dati di cui non hai una copia.** Finora è stata provata solo in macchina virtuale.
+
+| Provato | Non ancora provato |
 |---|---|
-| Avvio UEFI e desktop (ISO Debian testing) | PC reali e Secure Boot |
-| Modalità forense: dischi in sola lettura (ISO Debian testing) | Validazione forense |
-| Avvio BIOS, ripristino di GRUB in BIOS (live di prova) | Ripristino di GRUB in UEFI |
-| Password Linux, sudoers, controllo ext4 (sistema di prova) | Password di Windows, altri filesystem |
+| Avvio UEFI, desktop in italiano, programma guidato | PC reali, Secure Boot, chiavetta USB |
+| GParted, Lanterna e WebForensicPage si aprono | Acquisizioni con WebForensicPage, estensioni di Firefox |
+| Modalità forense: dischi segnati in sola lettura | Validazione forense |
+| Su una live di prova: avvio BIOS, ripristino di GRUB in BIOS | Ripristino di GRUB in UEFI |
+| Su un sistema di prova: password Linux, sudoers, ext4 | Password di Windows, altri filesystem |
 
 Se la provi, racconta com'è andata nelle [segnalazioni](https://github.com/fabiocarlettiryuw/tuxlifeguard/issues).
 
@@ -66,6 +69,8 @@ Limiti da conoscere:
 - bcachefs, reiserfs e reiser4 non sono supportati: Debian testing non ne ha più gli strumenti.
 - Il ripristino di GRUB copre Debian, Ubuntu, Arch e derivate; non Fedora e openSUSE.
 
+Per cercare malware aggiorna prima le firme, con internet: `tlg firme`.
+
 **Uso consentito:** solo su computer tuoi o su cui hai un'autorizzazione.
 
 ## Modalità forense
@@ -91,6 +96,7 @@ Servono Docker e 25 GB liberi.
 | `config.env` | nome, versione, contenuti facoltativi |
 | `pacchetti/*.txt` | programmi per categoria; `!` segna quelli indispensabili |
 | `progetti/progetti.conf` | progetti presi da GitHub, a un commit fissato (`progetti/aggiorna.sh` li aggiorna) |
+| `release.sh` | divide la ISO e la pubblica su GitHub |
 | `grafica/genera.py` | ridisegna logo, sfondo, avvio e Plymouth |
 
 ## Progetti di Fabio inclusi

@@ -21,10 +21,13 @@ It follows the idea of Rescatux (inactive since 2021) with tools that are still 
 
 *Created by Fabio Carletti aka Ryuw. License: GPL-3.0. [Leggimi in italiano](README.md).*
 
-## Status: 0.1.0 "Boa", in development
+## Download
 
-There is no ready-made ISO yet: build it from source. **Do not use it on data you have no copy of.**
-Tested in virtual machines only. Not tested yet: real PCs, Secure Boot, GRUB repair on UEFI, Windows passwords.
+**[Version 0.1.0 "Boa"](https://github.com/fabiocarlettiryuw/tuxlifeguard/releases/tag/v0.1.0)**, a first test release:
+about 3.1 GB, split into parts. The page explains how to join and verify them.
+
+**Do not use it on data you have no copy of.** So far it has been tested in virtual machines only. Not tested yet:
+real PCs, USB sticks, Secure Boot, GRUB repair on UEFI, Windows passwords.
 
 ## Boot menu
 

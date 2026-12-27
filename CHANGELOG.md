@@ -1,6 +1,8 @@
 # Diario delle modifiche
 
-## [Non pubblicata] 0.1.0 "Boa"
+## [0.1.0] "Boa" — 2026-12-27
+
+Prima versione di prova.
 
 ### Aggiunto
 - Live basata su Debian testing con desktop XFCE, in italiano o in inglese
