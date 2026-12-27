@@ -27,3 +27,6 @@
 *.sha256
 /pacchetti/esito.txt
 __pycache__/
+# collegamenti creati da "lb config"; gli hook di TuxLifeguard iniziano per 0
+/config/hooks/normal/[1-9]*
+/config/hooks/live/

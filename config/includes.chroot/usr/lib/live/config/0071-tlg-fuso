@@ -1,7 +1,8 @@
 #!/bin/sh
-# live-config lascia il fuso su UTC in Debian testing: qui si usa quello scelto nel menu di avvio.
+# live-config imposta il fuso passando da /etc/timezone, che in Debian testing non si usa piu':
+# il risultato e' sempre UTC. Qui si corregge /etc/localtime con il fuso scelto nel menu di avvio.
 z=
-for p in $(cat /proc/cmdline); do
+for p in $(cat "${TLG_CMDLINE:-/proc/cmdline}"); do
   case "$p" in live-config.timezone=*|timezone=*) z="${p#*timezone=}" ;; esac
 done
 case "$z" in ''|/*|*..*) exit 0 ;; esac

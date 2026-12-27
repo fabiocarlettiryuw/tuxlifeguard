@@ -21,7 +21,23 @@ Riprende l'idea di Rescatux (fermo dal 2021) con programmi che gli sviluppatori 
 
 *Ideato e realizzato da Fabio Carletti aka Ryuw. Licenza GPL-3.0.*
 
-**Stato: 0.1.0 "Boa", in sviluppo. Non usarla ancora su dati di cui non hai una copia.**
+*Read this page in [English](README.en.md).*
+
+![Menu di avvio](docs/avvio.png)
+
+## Stato: 0.1.0 "Boa", in sviluppo
+
+La ISO pronta non è ancora pubblicata: per ora si costruisce dai sorgenti.
+**Non usarla su dati di cui non hai una copia.**
+
+| Provato in macchina virtuale | Non ancora provato |
+|---|---|
+| Avvio UEFI e desktop (ISO Debian testing) | PC reali e Secure Boot |
+| Modalità forense: dischi in sola lettura (ISO Debian testing) | Validazione forense |
+| Avvio BIOS, ripristino di GRUB in BIOS (live di prova) | Ripristino di GRUB in UEFI |
+| Password Linux, sudoers, controllo ext4 (sistema di prova) | Password di Windows, altri filesystem |
+
+Se la provi, racconta com'è andata nelle [segnalazioni](https://github.com/fabiocarlettiryuw/tuxlifeguard/issues).
 
 ## Avvio
 
@@ -39,6 +55,8 @@ Il menu è lo stesso in UEFI e in BIOS. Utente live: `tux`, password: `live`.
 Il programma **TuxLifeguard** si apre da solo. Da terminale c'è `tlg`, con le stesse funzioni:
 `tlg` elenca i comandi, `tlg check` mostra cosa c'è a bordo.
 
+![Programma guidato](docs/programma.png)
+
 Prima di scrivere, `tlg` chiede conferma e copia ciò che sta per cambiare.
 
 Limiti da conoscere:
@@ -53,7 +71,8 @@ Limiti da conoscere:
 ## Modalità forense
 
 Una regola udev, presente anche nell'initramfs, imposta ogni disco in sola lettura appena compare.
-Per salvare una copia autorizza solo la destinazione: `sudo tlg sblocca-scrittura`.
+Per salvare una copia autorizza solo la destinazione: `tlg sblocca-scrittura`.
+`tlg prova-forense` verifica la protezione tentando di riscrivere gli stessi dati.
 
 È una protezione software: **non sostituisce un write blocker hardware** e non è stata validata
 per l'acquisizione di prove.
@@ -73,6 +92,19 @@ Servono Docker e 25 GB liberi.
 | `pacchetti/*.txt` | programmi per categoria; `!` segna quelli indispensabili |
 | `progetti/progetti.conf` | progetti presi da GitHub, a un commit fissato (`progetti/aggiorna.sh` li aggiorna) |
 | `grafica/genera.py` | ridisegna logo, sfondo, avvio e Plymouth |
+
+## Progetti di Fabio inclusi
+
+[Lanterna](https://github.com/fabiocarlettiryuw/lanterna-av),
+[WebForensicPage](https://github.com/fabiocarlettiryuw/WebForensicPage),
+[Vedetta LAN](https://github.com/fabiocarlettiryuw/vedetta-lan),
+[cyber-wordlists-lab](https://github.com/fabiocarlettiryuw/cyber-wordlists-lab) (in parte),
+[sqli-injection-wordlists](https://github.com/fabiocarlettiryuw/sqli-injection-wordlists) e, in Firefox,
+[adBlock](https://github.com/fabiocarlettiryuw/fabioblock) (d8e46bf) e
+[Clessidra](https://github.com/fabiocarlettiryuw/clessidra) (1c719ca).
+
+Le due estensioni non sono ancora firmate da Mozilla: il controllo della firma in Firefox è spento e, in cambio,
+nessun'altra estensione può essere installata. Per escluderle: `CON_ESTENSIONI_FIREFOX="no"`.
 
 ## Componenti di altri
 

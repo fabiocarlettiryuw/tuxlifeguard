@@ -8,6 +8,7 @@ rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
 echo "deb ${DEBIAN_MIRROR} ${DEBIAN_SUITE} main contrib non-free non-free-firmware" > /etc/apt/sources.list
 apt-get update -qq || { echo "ERRORE: mirror Debian non raggiungibile"; exit 1; }
 mkdir -p config/package-lists
+trap 'chown -R "${HOST_UID:-0}:${HOST_GID:-0}" config/package-lists pacchetti' EXIT
 rm -f config/package-lists/tlg-*.list.chroot
 : > pacchetti/esito.txt
 tutti=(); mancano_forti=()
@@ -34,4 +35,3 @@ if ! apt-get install -s "${tutti[@]}" > /tmp/insieme 2>&1; then
   echo "ERRORE: i pacchetti non si installano tutti insieme:"; tail -20 /tmp/insieme; exit 1
 fi
 apt-get install --print-uris -qq -y "${tutti[@]}" 2>/dev/null | awk '{s+=$3} END {printf "Da scaricare: circa %.0f MB\n", s/1e6}' | tee -a pacchetti/esito.txt
-chown -R "${HOST_UID:-0}:${HOST_GID:-0}" config/package-lists pacchetti

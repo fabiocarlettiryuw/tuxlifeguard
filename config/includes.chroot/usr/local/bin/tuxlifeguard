@@ -54,6 +54,7 @@ VOCI = {
     ],
     "Forense": [
         ("Autorizza un disco", "In modalità forense rende scrivibile solo la destinazione", "tlg", "sblocca-scrittura", False),
+        ("Verifica la protezione", "Controlla che i dischi siano davvero in sola lettura", "tlg", "prova-forense", False),
         ("WebForensicPage", "Acquisisce una pagina web con impronte e marca temporale", "app", "webforensicpage-gui", False),
         ("Terminale forense", "Sleuth Kit, dc3dd, dcfldd, ewfacquire, hashdeep", "shell", "echo 'Copia con impronta:  sudo dc3dd if=/dev/sdX hof=/percorso/copia.img hash=sha256 log=/percorso/copia.log'; echo 'Partizioni:          mmls copia.img'; echo 'File, anche cancellati: fls -r -o INIZIO copia.img'", False),
     ],

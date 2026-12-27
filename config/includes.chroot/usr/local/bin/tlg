@@ -318,6 +318,22 @@ c_sblocca_scrittura() {
   ok "$D è scrivibile fino al riavvio"
 }
 
+c_prova_forense() {
+  # Innocua ovunque: rilegge il primo settore e prova a riscriverlo identico, e solo sulla live in forense
+  root "$@"; titolo "Prova della protezione in scrittura"
+  [ -d /run/live/medium ] && forense || errore "si usa solo dalla live di TuxLifeguard avviata in modalità forense"
+  local d t male=0 n=0; t=$(mktemp)
+  while read -r d; do
+    n=$((n+1))
+    if [ "$(blockdev --getro "$d")" = 1 ] && dd if="$d" of="$t" bs=4096 count=1 status=none && ! dd if="$t" of="$d" bs=4096 count=1 oflag=direct conv=notrunc,nocreat status=none 2>/dev/null; then
+      printf '  %-14s %sprotetto%s\n' "$d" "$V" "$N"
+    else printf '  %-14s %sSCRIVIBILE%s\n' "$d" "$R" "$N"; male=1; fi
+  done < <(dischi | awk '{print $1}')
+  rm -f "$t"
+  [ $n -gt 0 ] || errore "nessun disco da provare"
+  [ $male = 0 ] && ok "$n dischi, tutti protetti" || errore "almeno un disco è scrivibile (normale solo se l'hai autorizzato tu)"
+}
+
 c_ssh() {
   root "$@"; titolo "Soccorso remoto via SSH"
   local u="${SUDO_USER:-tux}"
@@ -373,6 +389,7 @@ tlg - strumenti di soccorso di TuxLifeguard
   firme               aggiorna ClamAV e LMD
   ssh                 accende il soccorso remoto
   sblocca-scrittura   solo in modalità forense: autorizza un disco
+  prova-forense       solo in modalità forense: verifica la protezione
   check               cosa c'è a bordo
 T
 }
