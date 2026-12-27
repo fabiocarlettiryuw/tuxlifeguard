@@ -1,0 +1,26 @@
+# GParted con tutti i filesystem che Debian testing mantiene
+! gparted
+! parted
+gnome-disk-utility
+gdisk
+fdisk
+gpart
+! e2fsprogs
+! btrfs-progs
+! xfsprogs
+xfsdump
+jfsutils
+f2fs-tools
+nilfs-tools
+udftools
+! dosfstools
+mtools
+! exfatprogs
+! ntfs-3g
+hfsprogs
+lvm2
+mdadm
+! cryptsetup
+dislocker
+fscrypt
+libpam-fscrypt

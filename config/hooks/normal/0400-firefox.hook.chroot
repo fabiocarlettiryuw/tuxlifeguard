@@ -1,0 +1,25 @@
+#!/bin/bash
+# Estensioni di Fabio in Firefox ESR. Non sono ancora firmate da Mozilla: il controllo
+# della firma si spegne, ma in cambio nessun'altra estensione puo' essere installata.
+set -u
+. /usr/share/tuxlifeguard/build.conf
+[ "$CON_ESTENSIONI_FIREFOX" = si ] || exit 0
+D=/usr/share/tuxlifeguard/firefox
+[ -f "$D/fabioblock.xpi" ] && [ -d /etc/firefox-esr ] || { echo "W: [TLG] estensioni Firefox saltate"; exit 0; }
+echo "I: [TLG] estensioni Firefox"
+echo 'pref("xpinstall.signatures.required", false);' > /etc/firefox-esr/tuxlifeguard.js
+mkdir -p /etc/firefox/policies
+cat > /etc/firefox/policies/policies.json <<J
+{ "policies": {
+  "DisableTelemetry": true,
+  "DontCheckDefaultBrowser": true,
+  "ExtensionSettings": {
+    "*": { "installation_mode": "blocked", "blocked_install_message": "TuxLifeguard ammette solo le estensioni incluse." },
+    "langpack-it@firefox.mozilla.org": { "installation_mode": "allowed" },
+    "langpack-it@firefox-esr.mozilla.org": { "installation_mode": "allowed" },
+    "fabioblock@fabiocarletti": { "installation_mode": "normal_installed", "install_url": "file://$D/fabioblock.xpi" },
+    "clessidra@ryuw": { "installation_mode": "normal_installed", "install_url": "file://$D/clessidra.xpi" }
+  }
+} }
+J
+exit 0

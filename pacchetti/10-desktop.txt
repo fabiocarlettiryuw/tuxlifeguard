@@ -1,0 +1,29 @@
+# XFCE leggero
+! xfce4
+! xfce4-terminal
+! lightdm
+! lightdm-gtk-greeter
+! xserver-xorg
+xfce4-power-manager
+xfce4-screenshooter
+xfce4-taskmanager
+thunar-volman
+thunar-archive-plugin
+gvfs-backends
+xarchiver
+mousepad
+ristretto
+network-manager-applet
+network-manager-gnome
+pipewire-audio
+pavucontrol
+firefox-esr
+firefox-esr-l10n-it
+fonts-dejavu
+xdg-utils
+x11-xserver-utils
+plymouth
+plymouth-themes
+librsvg2-bin
+! python3
+! python3-pyqt6

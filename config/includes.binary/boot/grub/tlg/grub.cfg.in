@@ -1,0 +1,79 @@
+# TuxLifeguard: menu di avvio, uguale in UEFI e in BIOS
+insmod part_gpt
+insmod part_msdos
+insmod all_video
+insmod gfxterm
+insmod png
+insmod gfxmenu
+insmod regexp
+set gfxmode=1920x1080,1600x900,1366x768,1280x720,1024x768,auto
+set gfxpayload=keep
+loadfont $prefix/tlg/voce.pf2
+loadfont $prefix/tlg/piede.pf2
+loadfont $prefix/tlg/mono.pf2
+terminal_output gfxterm
+set theme=$prefix/tlg/theme.txt
+export theme
+set default=0
+set timeout=10
+
+set it="locales=it_IT.UTF-8 timezone=Europe/Rome keyboard-layouts=it"
+set en="locales=en_US.UTF-8 timezone=Etc/UTC keyboard-layouts=us"
+export it
+export en
+
+menuentry "Riparazione" --hotkey=r {
+	linux @KERNEL@ @APPEND@ $it findiso=${iso_path}
+	initrd @INITRD@
+}
+menuentry "Forense: dischi in sola lettura (sperimentale)" --hotkey=f {
+	linux @KERNEL@ @APPEND@ $it findiso=${iso_path} tlg_forense nopersistence systemd.swap=0
+	initrd @INITRD@
+}
+menuentry "Super GRUB2 Disk: avvia un sistema che non parte" --hotkey=s {
+	unset theme
+	set lang=it
+	export lang
+	set config_directory=$prefix
+	export config_directory
+	set sg2d_directory=$prefix/sgd
+	export sg2d_directory
+	configfile $prefix/sgd/main.cfg
+}
+if [ -f /live/memtest ]; then
+menuentry "Memtest86+: prova della RAM" --hotkey=m {
+	linux /live/memtest
+}
+fi
+submenu "Altre opzioni" --hotkey=a {
+	menuentry "Riparazione, tutto in RAM (la chiavetta si può togliere)" {
+		linux @KERNEL@ @APPEND@ $it findiso=${iso_path} toram
+		initrd @INITRD@
+	}
+	menuentry "Riparazione, grafica di base" {
+		linux @KERNEL@ @APPEND@ $it findiso=${iso_path} nomodeset
+		initrd @INITRD@
+	}
+	menuentry "Riparazione, messaggi di avvio visibili" {
+		linux @KERNEL@ boot=live components username=tux hostname=tuxlifeguard noeject $it findiso=${iso_path}
+		initrd @INITRD@
+	}
+	menuentry "English language and US keyboard" {
+		linux @KERNEL@ @APPEND@ $en findiso=${iso_path}
+		initrd @INITRD@
+	}
+}
+if [ "$grub_platform" = "efi" ]; then
+menuentry "Impostazioni UEFI del computer" --hotkey=u {
+	fwsetup
+}
+fi
+menuentry "Avvia dal disco del computer" --hotkey=d {
+	if [ "$grub_platform" = "pc" ]; then
+		if [ "$root" = "hd0" ]; then set root=(hd1); else set root=(hd0); fi
+		insmod chain
+		chainloader +1
+	else
+		exit 1
+	fi
+}

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Una live di soccorso non deve fare nulla di sua iniziativa: niente demoni di rete,
+# niente scansioni programmate, niente scritture sui dischi. Tutto si accende a mano.
+set -u
+echo "I: [TLG] servizi spenti all'avvio"
+for s in ssh.service ssh.socket auditd.service auditbeat.service clamav-freshclam.service \
+         clamav-daemon.service openvpn.service avahi-daemon.service avahi-daemon.socket \
+         smartmontools.service smartd.service nfs-server.service maldet.service ufw.service \
+         dailyaidecheck.timer lynis.timer apt-daily.timer apt-daily-upgrade.timer \
+         fstrim.timer e2scrub_all.timer xfs_scrub_all.timer btrfs-scrub.timer \
+         mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer; do
+  systemctl disable "$s" 2>/dev/null || true
+done
+for c in logwatch 00logwatch aide dailyaidecheck rkhunter chkrootkit lynis; do
+  for d in daily weekly; do [ -e "/etc/cron.$d/$c" ] && chmod -x "/etc/cron.$d/$c"; done
+done
+# systemd non deve accendere da solo gli swap che trova sui dischi
+mkdir -p /etc/systemd/system-generators
+ln -sf /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
+exit 0

@@ -1,0 +1,382 @@
+#!/bin/bash
+# tlg - gli strumenti di soccorso di TuxLifeguard
+# Realizzato da Fabio Carletti aka Ryuw - GPL-3.0-or-later
+# Regole: chiede sempre conferma prima di scrivere, fa una copia di ciò che cambia,
+# smonta tutto all'uscita, in modalità forense rifiuta le riparazioni.
+set -u
+BACKUP=/var/lib/tuxlifeguard/backup
+M=""; APERTI=()
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then R=$'\e[1;31m' V=$'\e[1;32m' G=$'\e[1;33m' B=$'\e[1m' N=$'\e[0m'; else R= V= G= B= N=; fi
+
+titolo() { printf '\n%s== %s ==%s\n\n' "$B" "$1" "$N"; }
+nota()   { printf '%s\n' "$*"; }
+avviso() { printf '%s! %s%s\n' "$G" "$*" "$N"; }
+ok()     { printf '%sFATTO: %s%s\n' "$V" "$*" "$N"; }
+errore() { printf '%sERRORE: %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+conferma() { local r; printf '%s%s%s [scrivi SI per procedere] ' "$G" "$1" "$N"; read -r r || r=; [ "$r" = SI ] || { nota "Annullato, non ho cambiato nulla."; exit 0; }; }
+forense() { grep -qw tlg_forense "${TLG_CMDLINE:-/proc/cmdline}"; }
+serve() { local c; for c in "$@"; do command -v "$c" >/dev/null || errore "manca il programma $c"; done; }
+
+pulizia() {
+  local d
+  if [ -n "$M" ]; then
+    sync
+    if mountpoint -q "$M"; then umount -R "$M" 2>/dev/null || { sleep 1; umount -R "$M" || avviso "$M è ancora montato: chiudi i programmi che lo usano e fai 'umount -R $M'"; }; fi
+    rmdir "$M" 2>/dev/null
+  fi
+  for d in "${APERTI[@]}"; do cryptsetup close "$d" 2>/dev/null; done
+}
+trap pulizia EXIT
+trap 'exit 130' INT TERM
+
+root()   { [ "$(id -u)" = 0 ] || exec sudo "$0" "$COMANDO" "$@"; }
+scrive() { forense && errore "sei in modalità forense: le riparazioni cambiano il disco. Riavvia e scegli Riparazione."; mkdir -p "$BACKUP"; }
+
+disco_live() {  # disco da cui gira la live, da non toccare mai
+  local s; s=$(findmnt -no SOURCE /run/live/medium 2>/dev/null) || return 0
+  lsblk -nrspo NAME,TYPE "$s" 2>/dev/null | awk '$2=="disk"||$2=="rom"{print $1; exit}'
+}
+
+# scegli "domanda" righe...  -> SCELTA (prima parola della riga scelta)
+scegli() {
+  local d="$1" i r; shift
+  [ $# -gt 0 ] || errore "non ho trovato nulla da scegliere"
+  i=1; for r in "$@"; do printf '  %2d) %s\n' "$i" "$r"; i=$((i+1)); done
+  while :; do
+    printf '%s (1-%d, 0 per uscire): ' "$d" "$#"; read -r r || exit 1
+    [ "$r" = 0 ] && exit 0
+    [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -ge 1 ] && [ "$r" -le $# ] && break
+  done
+  SCELTA="${!r%% *}"
+}
+
+# lsblk in JSON: con l'uscita testuale un campo vuoto sposterebbe le colonne
+partizioni() {  # partizioni "regex di fstype"
+  lsblk -Jpo NAME,FSTYPE,SIZE,LABEL,TYPE | python3 -c '
+import json, re, subprocess, sys
+def tipo(n):  # se udev non conosce il filesystem si chiede a blkid
+    return n["fstype"] or subprocess.run(["blkid", "-p", "-s", "TYPE", "-o", "value", n["name"]], capture_output=True, text=True).stdout.strip()
+live, voglio, visti = sys.argv[1], re.compile(sys.argv[2]), set()
+def giro(nodi, disco):
+    for n in nodi:
+        d = disco or n["name"]
+        t = n["type"] or ""
+        if d != live and n["name"] not in visti and (t in ("part", "lvm", "crypt", "loop") or t.startswith("raid")) and voglio.fullmatch(tipo(n)):
+            visti.add(n["name"])
+            print("%-24s %-11s %8s  %s" % (n["name"], tipo(n), n["size"], (n["label"] or "").replace("\n", " ")))
+        giro(n.get("children") or [], d)
+giro(json.load(sys.stdin)["blockdevices"], None)' "$(disco_live)" "$1"
+}
+dischi() {
+  lsblk -dJpo NAME,SIZE,TYPE,TRAN,MODEL | python3 -c '
+import json, sys
+live, prova = sys.argv[1], sys.argv[2]
+for n in json.load(sys.stdin)["blockdevices"]:
+    if n["name"] == live or n["name"].startswith(("/dev/zram", "/dev/fd")): continue
+    if n["type"] == "disk" or (n["type"] == "loop" and prova):
+        print("%-16s %8s  %s %s" % (n["name"], n["size"], n["tran"] or "", n["model"] or ""))' "$(disco_live)" "${TLG_PROVA:-}"
+}
+scegli_partizione() { local r; mapfile -t r < <(partizioni "$1"); scegli "$2" "${r[@]}"; P="$SCELTA"; }
+scegli_disco()      { local r; mapfile -t r < <(dischi); scegli "$1" "${r[@]}"; D="$SCELTA"; }
+
+apri_luks() {  # P cifrata -> P aperta
+  [ "$(blkid -p -s TYPE -o value "$P")" = crypto_LUKS ] || return 0
+  local n lv
+  n="tlg_$(basename "$P")"
+  cryptsetup open "$P" "$n" || errore "passphrase sbagliata o volume non apribile"
+  APERTI+=("$n"); P="/dev/mapper/$n"; udevadm settle
+  if [ "$(blkid -p -s TYPE -o value "$P")" = LVM2_member ]; then
+    vgchange -qay >/dev/null; udevadm settle
+    mapfile -t lv < <(partizioni 'ext[234]|btrfs|xfs|f2fs|jfs')
+    scegli "Volume con il sistema" "${lv[@]}"; P="$SCELTA"
+  fi
+}
+
+LINUX='ext[234]|btrfs|xfs|f2fs|jfs|reiserfs|crypto_LUKS'
+monta_linux() {
+  local d sv
+  scegli_partizione "$LINUX" "Partizione con il sistema Linux (la radice /)"
+  apri_luks
+  M=$(mktemp -d /mnt/tlg.XXXX)
+  if [ "$(blkid -p -s TYPE -o value "$P")" = btrfs ]; then
+    mount -o subvolid=5 "$P" "$M" || errore "non riesco a montare $P"
+    sv=; for d in @ root @rootfs; do [ -e "$M/$d/etc/passwd" ] && sv=$d && break; done
+    if [ -n "$sv" ]; then umount "$M"; mount -o "subvol=$sv" "$P" "$M" || errore "sottovolume $sv non montabile"; fi
+  else
+    mount "$P" "$M" || errore "non riesco a montare $P: prova prima 'tlg fsck'"
+  fi
+  [ -e "$M/etc/passwd" ] || errore "$P non contiene un sistema Linux"
+  [ -w "$M/etc" ] && touch "$M/etc/.tlg" 2>/dev/null && rm -f "$M/etc/.tlg" || errore "$P si monta solo in lettura: prova prima 'tlg fsck'"
+  nota "Sistema trovato: $(. "$M/etc/os-release" 2>/dev/null; echo "${PRETTY_NAME:-sconosciuto}")"
+}
+prepara_chroot() {
+  local d
+  for d in dev dev/pts proc sys run; do mount --bind "/$d" "$M/$d" && mount --make-private "$M/$d" || errore "bind di /$d fallito"; done
+  if [ -d /sys/firmware/efi/efivars ]; then mount --bind /sys/firmware/efi/efivars "$M/sys/firmware/efi/efivars" 2>/dev/null || true; fi
+  for d in /boot /boot/efi /efi; do
+    awk -v d="$d" '$1 !~ /^#/ && $2==d {f=1} END {exit !f}' "$M/etc/fstab" 2>/dev/null || continue
+    mountpoint -q "$M$d" || chroot "$M" mount "$d" || errore "il sistema prevede $d ma non si monta: controlla $M/etc/fstab"
+  done
+}
+rietichetta() { grep -qs '^SELINUX=enforcing' "$M/etc/selinux/config" && touch "$M/.autorelabel" && nota "SELinux: al prossimo avvio il sistema rietichetta i file, ci mette qualche minuto."; return 0; }
+copia() { local f; f="$BACKUP/$(date +%Y%m%d-%H%M%S)-$(basename "$1")"; cp -a "$1" "$f" && nota "Copia di sicurezza: $f"; }
+copia_mbr() {
+  local f; f="$BACKUP/$(date +%Y%m%d-%H%M%S)-$(basename "$1")-primo-MB.img"
+  dd if="$1" of="$f" bs=1M count=1 status=none || errore "copia del primo MB fallita"
+  avviso "Copia del primo MB in $f. È in RAM: se ci tieni, portala su una chiavetta prima di spegnere."
+}
+
+c_dischi() { titolo "Dischi e partizioni"; lsblk -o NAME,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS,RO,MODEL; }
+
+c_grub() {
+  root "$@"; scrive; titolo "Ripristino di GRUB"; serve chroot
+  monta_linux; prepara_chroot
+  local efi=0 inst=grub-install
+  mountpoint -q "$M/boot/efi" || mountpoint -q "$M/efi" && efi=1
+  if ! chroot "$M" sh -c 'command -v update-grub || command -v grub-mkconfig' >/dev/null 2>&1; then
+    errore "qui GRUB non è gestito con grub-install (Fedora, openSUSE o systemd-boot). Usa la voce Super GRUB2 Disk per avviarlo e ripararlo da dentro."
+  fi
+  if [ $efi = 1 ]; then
+    [ -d /sys/firmware/efi ] || errore "il sistema è UEFI ma la live è partita in BIOS. Riavvia la chiavetta in modalità UEFI."
+    local dir=/boot/efi; mountpoint -q "$M/efi" && dir=/efi
+    conferma "Reinstallo GRUB nella partizione EFI?"
+    chroot "$M" $inst --target=x86_64-efi --efi-directory=$dir || errore "grub-install non riuscito"
+  else
+    [ -d /sys/firmware/efi ] && avviso "La live è in UEFI ma il sistema non monta una partizione EFI: lo tratto come BIOS."
+    scegli_disco "Disco su cui scrivere GRUB (di solito quello da cui parte il PC)"
+    conferma "Scrivo GRUB sul settore di avvio di $D?"
+    copia_mbr "$D"
+    chroot "$M" $inst --target=i386-pc "$D" || errore "grub-install non riuscito"
+  fi
+  chroot "$M" sh -c 'if command -v update-grub >/dev/null; then update-grub; else grub-mkconfig -o /boot/grub/grub.cfg; fi' || errore "menu di GRUB non rigenerato"
+  ok "GRUB reinstallato e menu aggiornato"
+}
+
+c_menu_grub() {
+  root "$@"; scrive; titolo "Aggiorna il menu di GRUB"
+  monta_linux; prepara_chroot
+  conferma "Rigenero il menu di avvio?"
+  [ -f "$M/boot/grub/grub.cfg" ] && copia "$M/boot/grub/grub.cfg"
+  chroot "$M" sh -c 'if command -v update-grub >/dev/null; then update-grub; else grub-mkconfig -o /boot/grub/grub.cfg; fi' || errore "non riuscito"
+  ok "menu aggiornato"
+}
+
+c_uefi() {
+  root "$@"; titolo "Voci di avvio UEFI"; serve efibootmgr
+  [ -d /sys/firmware/efi ] || errore "il computer è partito in BIOS: le voci UEFI non sono raggiungibili"
+  efibootmgr; echo
+  forense && exit 0
+  local r v
+  scegli "Cosa faccio" "ordine     cambia l'ordine di avvio" "prossimo   scegli solo il prossimo avvio" "crea       aggiungi una voce"
+  case "$SCELTA" in
+    ordine) read -rp "Nuovo ordine, es. 0003,0001: " r; [[ "$r" =~ ^[0-9A-Fa-f]{4}(,[0-9A-Fa-f]{4})*$ ]] || errore "formato non valido"
+      conferma "Imposto l'ordine $r?"; efibootmgr -q -o "$r" && ok "ordine cambiato" ;;
+    prossimo) read -rp "Voce, es. 0003: " r; [[ "$r" =~ ^[0-9A-Fa-f]{4}$ ]] || errore "formato non valido"
+      efibootmgr -q -n "$r" && ok "al prossimo riavvio parte $r" ;;
+    crea) scegli_partizione vfat "Partizione EFI"
+      M=$(mktemp -d /mnt/tlg.XXXX); mount -o ro "$P" "$M" || errore "non si monta"
+      mapfile -t v < <(cd "$M" && find . -iname '*.efi' -printf '%P\n' | grep -iE '(shim|grub|bootmgfw|systemd-boot|bootx64)' | sort)
+      local i=1 f; for f in "${v[@]}"; do printf '  %2d) %s\n' $i "$f"; i=$((i+1)); done
+      read -rp "File da avviare: " r; [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -ge 1 ] && [ "$r" -le ${#v[@]} ] || errore "scelta non valida"
+      f="\\${v[$((r-1))]//\//\\}"; read -rp "Nome della voce: " r; [ -n "$r" ] || errore "serve un nome"
+      conferma "Creo la voce '$r' che avvia $f?"
+      efibootmgr -q -c -d "/dev/$(lsblk -no PKNAME "$P" | head -1)" -p "$(cat "/sys/class/block/$(basename "$P")/partition")" -L "$r" -l "$f" && ok "voce creata" ;;
+  esac
+}
+
+c_mbr_windows() {
+  root "$@"; scrive; titolo "MBR generico per Windows in BIOS"; serve install-mbr
+  scegli_disco "Disco con Windows"
+  [ "$(blkid -p -s PTTYPE -o value "$D")" = dos ] || errore "$D non usa una tabella MBR: Windows lì parte in UEFI, usa 'tlg uefi'"
+  avviso "Avvia la partizione segnata come attiva. Se sul disco c'è GRUB, viene sostituito."
+  conferma "Scrivo l'MBR su $D?"
+  copia_mbr "$D"
+  install-mbr -i n -p D -t 0 "$D" && ok "MBR scritto" || errore "install-mbr non riuscito"
+}
+
+c_password_linux() {
+  root "$@"; scrive; titolo "Cambia la password di un utente Linux"
+  nota "Solo su computer tuoi o su cui sei autorizzato."
+  monta_linux
+  local u
+  mapfile -t u < <(awk -F: '($3==0 || ($3>=1000 && $3<65000)) && $7 !~ /(nologin|false)$/ {printf "%-20s uid %s\n",$1,$3}' "$M/etc/passwd")
+  scegli "Utente" "${u[@]}"
+  copia "$M/etc/shadow"; prepara_chroot
+  chroot "$M" passwd "$SCELTA" || errore "password non cambiata"
+  rietichetta; ok "password di $SCELTA cambiata"
+  avviso "Se la home o il portachiavi erano cifrati con la vecchia password, restano legati a quella."
+}
+
+c_sudoers() {
+  root "$@"; scrive; titolo "Controlla e ripristina sudoers"; serve visudo
+  monta_linux
+  local f="$M/etc/sudoers" g=sudo
+  if [ -f "$f" ] && visudo -cqf "$f"; then ok "il file sudoers è valido, non serve cambiarlo"; exit 0; fi
+  grep -q '^sudo:' "$M/etc/group" || g=wheel
+  conferma "Il file manca o ha errori. Lo sostituisco con uno minimo (root e gruppo $g)?"
+  [ -f "$f" ] && copia "$f"
+  printf 'Defaults env_reset\nDefaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\nroot ALL=(ALL:ALL) ALL\n%%%s ALL=(ALL:ALL) ALL\n@includedir /etc/sudoers.d\n' "$g" > "$f.tlg"
+  visudo -cqf "$f.tlg" || errore "file generato non valido"
+  chown 0:0 "$f.tlg"; chmod 440 "$f.tlg"; mv "$f.tlg" "$f"; rietichetta; ok "sudoers ripristinato"
+}
+
+c_password_windows() {
+  root "$@"; scrive; titolo "Account locali di Windows"; serve chntpw ntfs-3g
+  nota "Solo su computer tuoi o su cui sei autorizzato."
+  nota "Vale per gli account locali. Un account Microsoft si recupera da account.live.com."
+  avviso "I file cifrati con EFS dall'utente diventano illeggibili se azzeri la password."
+  scegli_partizione 'ntfs|BitLocker' "Partizione con Windows"
+  if [ "$(blkid -p -s TYPE -o value "$P")" = BitLocker ]; then
+    nota "È protetta da BitLocker: serve la chiave di ripristino di 48 cifre."
+    cryptsetup open --type bitlk "$P" tlg_bitlk || errore "chiave non accettata"
+    APERTI+=(tlg_bitlk); P=/dev/mapper/tlg_bitlk
+  fi
+  M=$(mktemp -d /mnt/tlg.XXXX)
+  ntfs-3g "$P" "$M" || errore "la partizione non si monta"
+  touch "$M/.tlg" 2>/dev/null && rm -f "$M/.tlg" || errore "Windows è ibernato o ha l'avvio rapido attivo: spegnilo tenendo premuto Maiusc e riprova"
+  local sam dir u
+  sam=$(find "$M" -maxdepth 5 -type f -ipath '*/windows/system32/config/sam' -print -quit)
+  [ -n "$sam" ] || errore "qui non c'è un'installazione di Windows"
+  dir=$(dirname "$sam")
+  chntpw -l "$sam" | grep '|' || errore "elenco utenti non leggibile"
+  read -rp "RID dell'utente (prima colonna, es. 03e9): " u
+  [[ "$u" =~ ^[0-9A-Fa-f]{2,8}$ ]] || errore "RID non valido"
+  local bk; bk="$dir/SAM.tuxlifeguard-$(date +%Y%m%d-%H%M%S)"
+  cp "$sam" "$bk" || errore "copia del SAM fallita, mi fermo"
+  nota "Copia del SAM accanto all'originale: $(basename "$bk")"; echo
+  nota "Nel menu che segue: 1 azzera la password, 2 sblocca l'utente, 3 lo rende amministratore,"
+  nota "q esce. Alla domanda finale rispondi y per salvare."; echo
+  (cd "$dir" && chntpw -u "0x$u" "$(basename "$sam")")
+  if cmp -s "$sam" "$bk"; then nota "Nessuna modifica salvata."; rm -f "$bk"; else ok "modifiche salvate. Riavvia Windows e prova l'accesso"; fi
+}
+
+c_fsck() {
+  root "$@"; scrive; titolo "Controllo e riparazione del filesystem"
+  scegli_partizione 'ext[234]|vfat|exfat|ntfs|xfs|btrfs|f2fs|jfs|crypto_LUKS' "Partizione da controllare"
+  apri_luks
+  findmnt -n "$P" >/dev/null && errore "$P è montata: smontala prima"
+  local t; t=$(blkid -p -s TYPE -o value "$P"); nota "Controllo senza scrivere ($t)..."; echo
+  case "$t" in
+    ext*)  e2fsck -f -n "$P" && { ok "nessun errore"; exit 0; } ;;
+    vfat)  fsck.fat -n "$P" && { ok "nessun errore"; exit 0; } ;;
+    exfat) fsck.exfat -n "$P" && { ok "nessun errore"; exit 0; } ;;
+    ntfs)  ntfsfix -n "$P" && { ok "nessun errore evidente (solo chkdsk di Windows fa un controllo completo)"; exit 0; } ;;
+    xfs)   xfs_repair -n "$P" && { ok "nessun errore"; exit 0; } ;;
+    btrfs) btrfs check --readonly "$P" && { ok "nessun errore"; exit 0; }
+           errore "btrfs ha errori: non lo riparo in automatico perché può peggiorare. Salva i dati con 'btrfs restore' e poi valuta." ;;
+    f2fs)  fsck.f2fs --dry-run "$P" && { ok "nessun errore"; exit 0; } ;;
+    jfs)   jfs_fsck -n "$P" && { ok "nessun errore"; exit 0; } ;;
+    *) errore "filesystem $t non gestito" ;;
+  esac
+  echo; avviso "Se il disco fa rumori o da' errori di lettura NON riparare: prima copialo con 'tlg salva-disco'."
+  conferma "Trovati problemi su $P. Provo a ripararli?"
+  local e=0
+  case "$t" in
+    ext*) e2fsck -f -y "$P" || e=$?; [ $e -le 2 ] || errore "restano errori (codice $e)" ;;
+    vfat) fsck.fat -a "$P" || e=$?; [ $e -le 1 ] || errore "non riuscito" ;;
+    exfat) fsck.exfat -y "$P" || e=$?; [ $e -le 1 ] || errore "non riuscito" ;;
+    ntfs) ntfsfix "$P" || errore "non riuscito: serve chkdsk /f da Windows" ;;
+    xfs) xfs_repair "$P" || errore "non riuscito: il registro potrebbe essere da rigiocare, monta e smonta $P e riprova" ;;
+    f2fs) fsck.f2fs -f "$P" || errore "non riuscito" ;;
+    jfs) jfs_fsck -f "$P" || e=$?; [ $e -le 1 ] || errore "non riuscito" ;;
+  esac
+  ok "$P riparata"
+}
+
+c_salva_disco() {
+  root "$@"; titolo "Copia un disco che sta morendo"; serve ddrescue
+  scegli_disco "Disco da salvare (viene solo letto)"; local src="$D" dest dd sz lib
+  nota "Monta prima il disco di destinazione, ad esempio dal file manager."
+  read -rep "Cartella di destinazione: " dest; [ -d "$dest" ] && [ -w "$dest" ] || errore "cartella non scrivibile"
+  dd=$(findmnt -no SOURCE -T "$dest" | sed 's/\[.*//')
+  case "$(findmnt -no FSTYPE -T "$dest")" in overlay|tmpfs|squashfs) errore "quella cartella è nella RAM della live: serve un disco esterno" ;; esac
+  lsblk -nrspo NAME "$dd" 2>/dev/null | grep -qx "$src" && errore "destinazione e disco da salvare sono lo stesso disco"
+  sz=$(blockdev --getsize64 "$src"); lib=$(df -B1 --output=avail "$dest" | tail -1)
+  [ "$lib" -gt "$sz" ] || avviso "Lo spazio libero è minore del disco: l'immagine può non starci tutta."
+  local img; img="$dest/$(basename "$src")-$(date +%Y%m%d)"
+  conferma "Copio $src in $img.img?"
+  ddrescue -n "$src" "$img.img" "$img.map" && ddrescue -d -r2 "$src" "$img.img" "$img.map" || errore "copia interrotta. Rilanciala: riprende da dove era grazie a $img.map"
+  ok "immagine pronta. Lavora su $img.img con TestDisk o PhotoRec, non sul disco"
+}
+
+c_rapporto() {
+  root "$@"; titolo "Rapporto sull'avvio"; serve bootinfoscript
+  local f; f="$(eval echo "~${SUDO_USER:-root}")/rapporto-avvio-$(date +%Y%m%d-%H%M).txt"
+  bootinfoscript "$f" >/dev/null; { echo; inxi -Fxz -c0 2>/dev/null; } >> "$f"
+  [ -n "${SUDO_USER:-}" ] && chown "$SUDO_USER" "$f"
+  ok "$f"; avviso "Contiene nomi di dischi e UUID: rileggilo prima di pubblicarlo."
+}
+
+c_sblocca_scrittura() {
+  root "$@"; titolo "Autorizza la scrittura su un disco"
+  forense || { nota "Non sei in modalità forense: i dischi sono già scrivibili."; exit 0; }
+  avviso "Scegli solo il disco su cui salvare le copie, MAI quello da esaminare."
+  scegli_disco "Disco di destinazione"
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$D"; echo
+  conferma "Rendo scrivibile $D?"
+  local p; for p in $(lsblk -nrpo NAME "$D"); do blockdev --setrw "$p"; done
+  ok "$D è scrivibile fino al riavvio"
+}
+
+c_ssh() {
+  root "$@"; titolo "Soccorso remoto via SSH"
+  local u="${SUDO_USER:-tux}"
+  nota "Scegli una password forte per $u: quella della live è pubblica."
+  passwd "$u" || errore "senza password nuova SSH resta spento"
+  ssh-keygen -A >/dev/null; systemctl start ssh || errore "SSH non parte"
+  ok "SSH attivo. Collegati con:"
+  ip -4 -o addr show scope global | awk -v u="$u" '{split($4,a,"/"); print "  ssh " u "@" a[1]}'
+  nota "Impronte da confrontare al primo collegamento:"
+  local k; for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$k"; done
+}
+
+c_firme() {
+  root "$@"; titolo "Aggiorna le firme antimalware"
+  serve freshclam; freshclam || avviso "ClamAV non aggiornato: controlla la connessione"
+  if command -v maldet >/dev/null; then maldet -u || avviso "LMD non aggiornato"; fi
+}
+
+c_check() {
+  titolo "A bordo di TuxLifeguard"
+  local v g c n=0 m=0
+  for v in "Avvio:grub-install efibootmgr os-prober bootinfoscript install-mbr" \
+    "Dischi:gparted gnome-disks sgdisk gpart mdadm vgchange cryptsetup dislocker fscrypt" \
+    "Filesystem:e2fsck btrfs xfs_repair jfs_fsck fsck.f2fs mkfs.nilfs2 mkudffs fsck.fat fsck.exfat ntfsfix fsck.hfsplus" \
+    "Recupero:testdisk photorec ddrescue foremost scalpel extundelete ext4magic clonezilla partclone.ext4 nwipe" \
+    "Windows:chntpw hivexsh ntfs-3g" \
+    "Forense:fls dc3dd dcfldd ewfacquire hashdeep exiftool" \
+    "Hardware:smartctl nvme hdparm stress-ng lshw inxi dmidecode sensors" \
+    "Sicurezza:aide logwatch auditctl auditbeat pwgen scapy aa-status lynis firejail bwrap scmp_sys_resolver gufw nft" \
+    "Malware:clamscan yara maldet rkhunter chkrootkit" \
+    "Rete:nmap tcpdump hydra sqlmap crunch binwalk ssh-audit wg openvpn sshd" \
+    "Progetti di Fabio:lanterna webforensicpage vedetta"; do
+    g="${v%%:*}"; printf '%s%-18s%s' "$B" "$g" "$N"
+    for c in ${v#*:}; do
+      if PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin" command -v "$c" >/dev/null; then printf ' %s' "$c"; n=$((n+1)); else printf ' %s[manca %s]%s' "$R" "$c" "$N"; m=$((m+1)); fi
+    done; echo
+  done
+  printf '%-18s' "Wordlist"; du -sh /usr/share/wordlists/* 2>/dev/null | awk '{printf " %s (%s)", $2, $1}'; echo
+  echo; nota "Presenti $n, mancanti $m"; [ $m = 0 ]
+}
+
+aiuto() { cat <<'T'
+tlg - strumenti di soccorso di TuxLifeguard
+
+  dischi              elenco di dischi e partizioni
+  salva-disco         copia un disco difettoso (solo lettura)
+  fsck                controlla e ripara un filesystem
+  grub                reinstalla GRUB            menu-grub    rigenera il menu
+  uefi                voci di avvio UEFI         mbr-windows  MBR generico
+  rapporto            rapporto completo sull'avvio
+  password-linux      cambia una password        sudoers      ripristina sudoers
+  password-windows    azzera, sblocca, promuovi un utente locale
+  firme               aggiorna ClamAV e LMD
+  ssh                 accende il soccorso remoto
+  sblocca-scrittura   solo in modalità forense: autorizza un disco
+  check               cosa c'è a bordo
+T
+}
+COMANDO="${1:-aiuto}"; [ $# -gt 0 ] && shift
+f="c_${COMANDO//-/_}"
+if [ "$(type -t "$f")" = function ]; then "$f" "$@"
+else aiuto; [ "$COMANDO" = aiuto ] || exit 2; fi

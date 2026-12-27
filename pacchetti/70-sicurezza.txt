@@ -1,0 +1,34 @@
+# richiesti da Fabio: integrita', log, audit, confinamento
+# msmtp-mta evita che logwatch si porti dietro un server di posta completo
+msmtp-mta
+aide
+logwatch
+auditd
+pwgen
+python3-scapy
+apparmor
+apparmor-utils
+apparmor-profiles
+lynis
+firejail
+firetools
+seccomp
+bubblewrap
+# firewall: al posto di vuurmuur, che in Debian non c'e'
+nftables
+gufw
+# malware
+clamav
+clamav-freshclam
+yara
+rkhunter
+chkrootkit
+# strumenti piccoli tenuti da SecDebDroneOS o utili ai progetti
+nmap
+tcpdump
+netcat-openbsd
+hydra
+sqlmap
+crunch
+binwalk
+ssh-audit

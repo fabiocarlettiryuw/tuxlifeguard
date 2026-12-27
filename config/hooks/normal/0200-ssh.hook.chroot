@@ -1,0 +1,14 @@
+#!/bin/bash
+# SSH presente ma spento; nessuna chiave host dentro la ISO
+set -u
+echo "I: [TLG] SSH"
+rm -f /etc/ssh/ssh_host_*
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/10-tuxlifeguard.conf <<'CONF'
+PermitRootLogin no
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+CONF
+ssh -Q kex | grep -q '^mlkem768x25519-sha256$' || echo "W: [TLG] OpenSSH senza ML-KEM"
+exit 0

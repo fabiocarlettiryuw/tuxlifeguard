@@ -1,0 +1,7 @@
+# analisi e copie con impronta
+sleuthkit
+dc3dd
+dcfldd
+ewf-tools
+hashdeep
+libimage-exiftool-perl

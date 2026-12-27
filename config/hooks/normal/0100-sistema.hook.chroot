@@ -1,0 +1,21 @@
+#!/bin/bash
+# Lingua, tastiera, utente live
+set -u
+. /usr/share/tuxlifeguard/build.conf
+echo "I: [TLG] sistema"
+sed -i 's/^# *\(it_IT.UTF-8\)/\1/; s/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
+locale-gen || echo "W: [TLG] locale-gen fallito"
+echo 'LANG=it_IT.UTF-8' > /etc/default/locale
+sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="it"/' /etc/default/keyboard || true
+ln -sf /usr/share/zoneinfo/Europe/Rome /etc/localtime
+echo "Europe/Rome" > /etc/timezone
+mkdir -p /etc/live/config.conf.d
+cat > /etc/live/config.conf.d/10-tuxlifeguard.conf <<CONF
+LIVE_USERNAME="${LIVE_USER}"
+LIVE_USER_FULLNAME="TuxLifeguard"
+LIVE_HOSTNAME="${LIVE_HOSTNAME}"
+LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev scanner bluetooth dialout"
+CONF
+mkdir -p /var/lib/tuxlifeguard/backup
+chmod 700 /var/lib/tuxlifeguard/backup
+exit 0

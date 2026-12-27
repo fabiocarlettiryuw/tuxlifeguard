@@ -1,0 +1,87 @@
+#!/bin/bash
+# Progetti di Fabio e LMD, presi da GitHub al commit fissato in progetti.conf
+set -u
+. /usr/share/tuxlifeguard/build.conf
+CONF=/usr/share/tuxlifeguard/progetti.conf
+OPT=/opt/tuxlifeguard
+mkdir -p "$OPT"
+export GIT_TERMINAL_PROMPT=0
+
+prendi() {  # nome destinazione [percorsi da tenere...]
+  local nome="$1" dest="$2" url commit; shift 2
+  IFS='|' read -r _ url commit < <(grep "^${nome}|" "$CONF")
+  [ -n "${commit:-}" ] || { echo "W: [TLG] $nome non e' in progetti.conf"; return 1; }
+  rm -rf "$dest"
+  git clone -q --filter=blob:none --no-checkout "$url" "$dest" || { echo "W: [TLG] $nome: clone fallito"; return 1; }
+  if [ $# -gt 0 ]; then git -C "$dest" sparse-checkout set --no-cone "$@" || return 1; fi
+  git -C "$dest" checkout -q "$commit" || { echo "W: [TLG] $nome: commit $commit non trovato"; return 1; }
+  echo "$commit" > "$dest/.commit"
+  rm -rf "$dest/.git"
+  echo "I: [TLG]   + $nome ${commit:0:8}"
+}
+
+if prendi lanterna "$OPT/lanterna"; then
+  python3 -m venv --system-site-packages "$OPT/lanterna/venv" &&
+    "$OPT/lanterna/venv/bin/pip" install -q --no-cache-dir 'yara-x>=1.0' ||
+    echo "W: [TLG] lanterna: yara-x non installato, resta il solo ClamAV"
+  cat > /usr/local/bin/lanterna <<'SH'
+#!/bin/bash
+# Report e quarantena finiscono in ~/Lanterna
+mkdir -p "$HOME/Lanterna" && cd "$HOME/Lanterna" || exit 1
+export PYTHONPATH=/opt/tuxlifeguard/lanterna
+[ $# -eq 0 ] && set -- gui --regole /opt/tuxlifeguard/lanterna/regole
+exec /opt/tuxlifeguard/lanterna/venv/bin/python -m lanterna "$@"
+SH
+  chmod +x /usr/local/bin/lanterna
+fi
+
+if [ "$CON_WEBFORENSICPAGE" = si ] && prendi webforensicpage "$OPT/webforensicpage"; then
+  # usa il Chromium di Debian: Playwright lo cerca dove starebbe Chrome
+  mkdir -p /opt/google/chrome && ln -sf /usr/bin/chromium /opt/google/chrome/chrome
+  sed -i 's/^\( *\)launch_options = {"args"/\1browser_channel = browser_channel or "chrome"\n&/' \
+    "$OPT/webforensicpage/webforensicpage/capture.py"
+  if python3 -m venv --system-site-packages "$OPT/webforensicpage/venv" &&
+     "$OPT/webforensicpage/venv/bin/pip" install -q --no-cache-dir "$OPT/webforensicpage"; then
+    ln -sf "$OPT/webforensicpage/venv/bin/webforensicpage"     /usr/local/bin/webforensicpage
+    ln -sf "$OPT/webforensicpage/venv/bin/webforensicpage-gui" /usr/local/bin/webforensicpage-gui
+  else
+    echo "W: [TLG] webforensicpage non installato"
+  fi
+fi
+
+if prendi vedetta "$OPT/vedetta"; then
+  cat > /usr/local/bin/vedetta <<'SH'
+#!/bin/bash
+# Copia di lavoro nella home: Vedetta scrive accanto a se stessa.
+D="$HOME/Vedetta"
+[ -d "$D" ] || cp -r /opt/tuxlifeguard/vedetta "$D"
+cd "$D" || exit 1
+if [ ! -e /etc/systemd/system/vedetta-nmap.socket ]; then
+  echo "Primo avvio: installo i servizi di Vedetta (scansione automatica spenta)."
+  sudo ./installa.sh || exit 1
+fi
+exec ./vedetta.py "$@"
+SH
+  chmod +x /usr/local/bin/vedetta
+fi
+
+W=/usr/share/wordlists
+mkdir -p "$W"
+if [ "$WORDLIST_COMPLETE" = si ]; then
+  prendi cyber-wordlists-lab "$W/cyber-wordlists-lab"
+else
+  prendi cyber-wordlists-lab "$W/cyber-wordlists-lab" \
+    '/*.md' '/LICENSE' '/common/' '/default-credentials/' '/dictionaries/' '/keyboard-patterns/' \
+    '/by-country/scipag_password-list-it.txt'
+fi
+prendi sqli-injection-wordlists "$W/sqli-injection-wordlists"
+
+if [ "$CON_LMD" = si ] && prendi lmd /tmp/lmd; then
+  # l'installatore accende un servizio e quattro cron: su una live non servono
+  (cd /tmp/lmd && bash ./install.sh) || echo "W: [TLG] LMD: installatore terminato con errori"
+  systemctl disable maldet.service 2>/dev/null || true
+  rm -f /etc/cron.daily/maldet /etc/cron.weekly/maldet-watchdog /etc/cron.d/maldet_pub /etc/cron.d/maldet-sigup
+  rm -rf /tmp/lmd
+  [ -x /usr/local/maldetect/maldet ] || echo "W: [TLG] LMD non installato"
+fi
+exit 0

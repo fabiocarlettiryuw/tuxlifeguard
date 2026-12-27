@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=TuxLifeguard
+Description=Salvagente che galleggia mentre il sistema parte
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tuxlifeguard
+ScriptFile=/usr/share/plymouth/themes/tuxlifeguard/tuxlifeguard.script

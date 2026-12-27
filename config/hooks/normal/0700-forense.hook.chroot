@@ -1,0 +1,12 @@
+#!/bin/bash
+# La regola di sola lettura deve stare anche nell'initramfs; poi si rigenera (serve anche a Plymouth)
+set -u
+echo "I: [TLG] initramfs"
+chmod +x /etc/initramfs-tools/hooks/tuxlifeguard
+update-initramfs -u -k all || { echo "E: [TLG] initramfs non rigenerato"; exit 1; }
+ok=0
+for i in /boot/initrd.img-*; do
+  lsinitramfs "$i" | grep -q '01-tuxlifeguard-forense.rules' && ok=1
+done
+[ $ok = 1 ] || { echo "E: [TLG] regola forense assente dall'initramfs"; exit 1; }
+exit 0

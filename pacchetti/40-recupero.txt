@@ -1,0 +1,12 @@
+# recupero dati, cloni, Windows, cancellazione
+! testdisk
+! gddrescue
+foremost
+scalpel
+extundelete
+ext4magic
+clonezilla
+partclone
+! chntpw
+libhivex-bin
+nwipe

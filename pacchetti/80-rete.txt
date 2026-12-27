@@ -1,0 +1,10 @@
+# VPN e soccorso remoto
+wireguard-tools
+openvpn
+network-manager-openvpn-gnome
+openssh-client
+! openssh-server
+iproute2
+iputils-ping
+dnsutils
+traceroute

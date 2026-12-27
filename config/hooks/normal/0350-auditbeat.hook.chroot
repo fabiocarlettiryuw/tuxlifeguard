@@ -1,0 +1,40 @@
+#!/bin/bash
+# Auditbeat OSS dal repository Elastic. Non deve mai fermare la build.
+set -u
+. /usr/share/tuxlifeguard/build.conf
+[ "$CON_AUDITBEAT" = si ] || exit 0
+echo "I: [TLG] Auditbeat"
+IMPRONTA=46095ACC8548582C1A2699A9D27D666CD88E42B4
+CHIAVE=/usr/share/keyrings/elastic.gpg
+LISTA=/etc/apt/sources.list.d/elastic.sources
+rinuncia() {
+  echo "W: [TLG] Auditbeat non incluso: $1"
+  rm -f "$LISTA" "$CHIAVE" /etc/apt/preferences.d/elastic
+  apt-get update -qq || true
+  exit 0
+}
+curl -fsSL https://artifacts.elastic.co/GPG-KEY-elasticsearch -o /tmp/elastic.asc || rinuncia "chiave non scaricata"
+gpg --batch --show-keys --with-colons /tmp/elastic.asc 2>/dev/null | grep -q "^fpr:*${IMPRONTA}:" || rinuncia "impronta della chiave diversa da quella attesa"
+gpg --batch --yes --dearmor -o "$CHIAVE" /tmp/elastic.asc || rinuncia "chiave non convertita"
+rm -f /tmp/elastic.asc
+cat > "$LISTA" <<S
+Types: deb
+URIs: https://artifacts.elastic.co/packages/oss-9.x/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: $CHIAVE
+S
+# da quel repository puo' arrivare solo Auditbeat
+cat > /etc/apt/preferences.d/elastic <<'S'
+Package: *
+Pin: origin artifacts.elastic.co
+Pin-Priority: -1
+
+Package: auditbeat
+Pin: origin artifacts.elastic.co
+Pin-Priority: 500
+S
+apt-get update -qq || rinuncia "apt non accetta il repository"
+apt-get install -y --no-install-recommends auditbeat || rinuncia "installazione fallita"
+exit 0

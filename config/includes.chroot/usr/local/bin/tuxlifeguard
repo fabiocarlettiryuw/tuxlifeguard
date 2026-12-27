@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""TuxLifeguard: il programma guidato. Ogni riga lancia uno strumento, le riparazioni girano in un terminale con tlg.
+
+Realizzato da Fabio Carletti aka Ryuw - GPL-3.0-or-later
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
+                             QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+LOGO = "/usr/share/tuxlifeguard/logo.svg"
+WL = "/usr/share/wordlists"
+
+# (titolo, descrizione, tipo, comando, scrive sui dischi?)
+# tipo: tlg = strumento guidato, term = programma da terminale, root = grafico da amministratore, app = grafico
+VOCI = {
+    "Il PC non parte": [
+        ("Ripristina GRUB", "Reinstalla il bootloader di un sistema Linux e rigenera il menu", "tlg", "grub", True),
+        ("Aggiorna il menu di GRUB", "Se manca una voce, per esempio Windows", "tlg", "menu-grub", True),
+        ("Voci di avvio UEFI", "Ordine di avvio, prossimo avvio, voce nuova", "tlg", "uefi", False),
+        ("MBR per Windows", "Settore di avvio generico, solo per vecchi PC in BIOS", "tlg", "mbr-windows", True),
+        ("Rapporto sull'avvio", "Raccoglie in un file tutto ciò che serve per chiedere aiuto", "tlg", "rapporto", False),
+    ],
+    "Password dimenticata": [
+        ("Utente Windows", "Azzera la password, sblocca o rende amministratore un account locale", "tlg", "password-windows", True),
+        ("Utente Linux", "Imposta una password nuova", "tlg", "password-linux", True),
+        ("Ripara sudoers", "Quando sudo non funziona più", "tlg", "sudoers", True),
+        ("Genera password", "Venti password casuali da 20 caratteri con pwgen", "term", "pwgen -s 20 20", False),
+    ],
+    "Dischi e partizioni": [
+        ("GParted", "Crea, sposta e ridimensiona le partizioni", "root", "gparted", True),
+        ("Controlla un filesystem", "Prima controlla soltanto, poi chiede se riparare", "tlg", "fsck", True),
+        ("Dischi", "Stato SMART, volumi LUKS e BitLocker", "app", "gnome-disks", False),
+        ("Elenco dei dischi", "Dimensioni, filesystem e identificativi", "tlg", "dischi", False),
+        ("Clonezilla", "Copia un disco o una partizione, anche in rete", "term", "sudo clonezilla", True),
+        ("Cancella un disco", "nwipe: cancellazione definitiva, non si torna indietro", "term", "sudo nwipe", True),
+    ],
+    "File persi": [
+        ("Copia un disco difettoso", "ddrescue: il primo passo se il disco fa errori", "tlg", "salva-disco", False),
+        ("TestDisk", "Ritrova partizioni perse e file cancellati", "term", "sudo testdisk", True),
+        ("PhotoRec", "Recupera foto e documenti anche senza filesystem", "term", "sudo photorec", False),
+    ],
+    "Virus e malware": [
+        ("Lanterna", "Scansione con ClamAV e YARA, quarantena reversibile", "app", "lanterna", False),
+        ("Aggiorna le firme", "Scarica quelle nuove di ClamAV e LMD", "tlg", "firme", False),
+        ("Linux Malware Detect", "Scansiona una cartella: maldet -a /percorso", "shell", "sudo maldet --help | head -40", False),
+        ("Cerca rootkit", "chkrootkit sul sistema in uso", "term", "sudo chkrootkit", False),
+        ("Lynis", "Controllo di sicurezza del sistema in uso", "term", "sudo lynis audit system", False),
+    ],
+    "Forense": [
+        ("Autorizza un disco", "In modalità forense rende scrivibile solo la destinazione", "tlg", "sblocca-scrittura", False),
+        ("WebForensicPage", "Acquisisce una pagina web con impronte e marca temporale", "app", "webforensicpage-gui", False),
+        ("Terminale forense", "Sleuth Kit, dc3dd, dcfldd, ewfacquire, hashdeep", "shell", "echo 'Copia con impronta:  sudo dc3dd if=/dev/sdX hof=/percorso/copia.img hash=sha256 log=/percorso/copia.log'; echo 'Partizioni:          mmls copia.img'; echo 'File, anche cancellati: fls -r -o INIZIO copia.img'", False),
+    ],
+    "Hardware": [
+        ("Riepilogo del computer", "Processore, memoria, dischi, schede", "term", "sudo inxi -Fxz", False),
+        ("Salute dei dischi", "Dati SMART di ogni disco", "shell", "for d in $(lsblk -dnpo NAME,TYPE | awk '$2==\"disk\"{print $1}'); do echo \"== $d\"; sudo smartctl -H -A \"$d\"; done", False),
+        ("Prova sotto sforzo", "Processore e memoria al massimo per due minuti", "term", "stress-ng --cpu 0 --vm 2 --vm-bytes 60% --timeout 120s --metrics-brief", False),
+    ],
+    "Rete e sicurezza": [
+        ("Soccorso remoto", "Accende SSH dopo aver cambiato la password", "tlg", "ssh", False),
+        ("Vedetta", "Fotografa la rete di casa e segnala le novità", "shell", "vedetta --help", False),
+        ("Firewall", "Gufw, regole semplici in entrata e in uscita", "root", "gufw", False),
+        ("Firejail", "Apri un programma in una gabbia", "app", "firetools", False),
+        ("VPN", "WireGuard e OpenVPN dal gestore di rete", "app", "nm-connection-editor", False),
+        ("Wordlist di Fabio", "Password e prove SQL injection per laboratorio", "app", f"xdg-open {WL}", False),
+    ],
+}
+
+
+def forense():
+    try:
+        with open(os.environ.get("TLG_CMDLINE", "/proc/cmdline")) as f:
+            return "tlg_forense" in f.read().split()
+    except OSError:
+        return False
+
+
+def programma(tipo, comando):
+    if tipo == "tlg":
+        return "tlg"
+    parole = [p for p in comando.split() if p != "sudo"]
+    return parole[0] if tipo != "shell" else {"vedetta": "vedetta"}.get(parole[0], "bash")
+
+
+def presente(nome):
+    return bool(shutil.which(nome, path=os.environ.get("PATH", "") + ":/usr/sbin:/sbin:/usr/local/sbin"))
+
+
+def comando_finale(titolo, tipo, comando):
+    if tipo == "app":
+        return comando.split()
+    if tipo == "root":
+        ambiente = [f"{v}={os.environ[v]}" for v in ("DISPLAY", "XAUTHORITY") if v in os.environ]
+        return ["sudo", "env", *ambiente, *comando.split()]
+    if tipo == "tlg":
+        comando = "tlg " + comando
+    coda = "exec bash" if tipo == "shell" else 'echo; read -rp "Premi Invio per chiudere " _'
+    return ["xfce4-terminal", "--disable-server", "--title", f"TuxLifeguard: {titolo}", "--geometry", "110x34",
+            "-x", "env", "TLG_LOGO=1", "bash", "-c", f"{comando}; {coda}"]
+
+
+class Finestra(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.forense = forense()
+        self.setWindowTitle("TuxLifeguard")
+        self.setWindowIcon(QIcon(LOGO))
+        self.resize(980, 640)
+
+        self.lista = QListWidget()
+        self.lista.setObjectName("sezioni")
+        self.lista.addItems(VOCI)
+        self.lista.currentRowChanged.connect(lambda _: self.cerca.clear() if self.cerca.text() else self.mostra())
+
+        logo = QLabel()
+        logo.setPixmap(QPixmap(LOGO).scaled(72, 72, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        nome = QLabel('Tux<span style="color:#ffc845">Lifeguard</span>')
+        nome.setObjectName("nome")
+        self.cerca = QLineEdit(placeholderText="Cerca uno strumento")
+        self.cerca.setClearButtonEnabled(True)
+        self.cerca.textChanged.connect(self.mostra)
+
+        lato = QVBoxLayout()
+        lato.setContentsMargins(18, 20, 18, 18)
+        lato.setSpacing(12)
+        lato.addWidget(logo)
+        lato.addWidget(nome)
+        lato.addWidget(self.cerca)
+        lato.addWidget(self.lista, 1)
+        barra = QFrame(objectName="barra")
+        barra.setLayout(lato)
+        barra.setFixedWidth(250)
+
+        self.titolo = QLabel(objectName="titolo")
+        stato = QLabel("Modalità forense: i dischi sono in sola lettura e le riparazioni sono bloccate." if self.forense
+                       else "Modalità riparazione. Prima di riparare un disco che fa errori, copialo.")
+        stato.setObjectName("forense" if self.forense else "stato")
+        stato.setWordWrap(True)
+        self.area = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        corpo = QVBoxLayout()
+        corpo.setContentsMargins(28, 22, 28, 18)
+        corpo.setSpacing(12)
+        corpo.addWidget(self.titolo)
+        corpo.addWidget(stato)
+        corpo.addWidget(self.area, 1)
+
+        tutto = QHBoxLayout(self)
+        tutto.setContentsMargins(0, 0, 0, 0)
+        tutto.setSpacing(0)
+        tutto.addWidget(barra)
+        tutto.addLayout(corpo, 1)
+        self.lista.setCurrentRow(0)
+
+    def mostra(self):
+        testo = self.cerca.text().strip().lower()
+        if testo:
+            self.titolo.setText("Risultati")
+            voci = [v for s in VOCI.values() for v in s if testo in f"{v[0]} {v[1]} {v[3]}".lower()]
+        else:
+            sezione = self.lista.currentItem().text()
+            self.titolo.setText(sezione)
+            voci = VOCI[sezione]
+        pagina = QWidget(objectName="pagina")
+        col = QVBoxLayout(pagina)
+        col.setContentsMargins(0, 0, 10, 0)
+        col.setSpacing(0)
+        if not voci:
+            col.addWidget(QLabel("Nessuno strumento con questo nome.", objectName="desc"))
+        for v in voci:
+            col.addWidget(self.riga(*v))
+        col.addStretch(1)
+        self.area.setWidget(pagina)
+
+    def riga(self, titolo, descrizione, tipo, comando, scrive):
+        r = QFrame(objectName="riga")
+        testi = QVBoxLayout()
+        testi.setSpacing(3)
+        testi.addWidget(QLabel(titolo, objectName="voce"))
+        d = QLabel(descrizione, objectName="desc")
+        d.setWordWrap(True)
+        testi.addWidget(d)
+        b = QPushButton("Apri")
+        b.setAccessibleName(f"Apri {titolo}")
+        if not presente(programma(tipo, comando)):
+            b.setEnabled(False)
+            b.setText("Non incluso")
+        elif scrive and self.forense:
+            b.setEnabled(False)
+            b.setText("Bloccato")
+        b.clicked.connect(lambda: self.lancia(titolo, tipo, comando))
+        o = QHBoxLayout(r)
+        o.setContentsMargins(0, 13, 0, 13)
+        o.addLayout(testi, 1)
+        o.addWidget(b)
+        return r
+
+    def lancia(self, titolo, tipo, comando):
+        try:
+            subprocess.Popen(comando_finale(titolo, tipo, comando), start_new_session=True)
+        except OSError as e:
+            QMessageBox.warning(self, "TuxLifeguard", f"{titolo} non si avvia.\n\n{e}")
+
+
+STILE = """
+QWidget { background: #f5f7f9; color: #12293b; font-size: 14px; }
+#barra, #barra QLabel { background: #0a2236; color: #ffffff; }
+#nome { font-size: 22px; font-weight: 800; }
+#barra QLineEdit { background: #143650; color: #ffffff; border: 1px solid #2a5575; border-radius: 6px; padding: 7px 9px; }
+#barra QLineEdit:focus { border-color: #ffc845; }
+#sezioni { background: transparent; color: #d5e2ec; border: 0; outline: 0; font-size: 15px; }
+#sezioni::item { padding: 9px 10px; border-radius: 6px; }
+#sezioni::item:hover { background: #143650; }
+#sezioni::item:selected { background: #ffc845; color: #0a2236; }
+#titolo { font-size: 26px; font-weight: 700; }
+#stato { color: #46606f; }
+#forense { background: #b3261e; color: #ffffff; border-radius: 6px; padding: 9px 12px; }
+#riga { border-bottom: 1px solid #d9e1e7; }
+#voce { font-size: 16px; font-weight: 600; }
+#desc { color: #46606f; }
+QPushButton { background: #0d4a70; color: #ffffff; border: 0; border-radius: 6px; padding: 8px 20px; min-width: 74px; }
+QPushButton:hover { background: #0a3b5a; }
+QPushButton:focus { border: 2px solid #ffc845; padding: 6px 18px; }
+QPushButton:disabled { background: #e2e8ec; color: #5c6f7c; }
+"""
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setApplicationName("TuxLifeguard")
+    app.setDesktopFileName("tuxlifeguard")
+    app.setStyleSheet(STILE)
+    f = Finestra()
+    f.show()
+    sys.exit(app.exec())

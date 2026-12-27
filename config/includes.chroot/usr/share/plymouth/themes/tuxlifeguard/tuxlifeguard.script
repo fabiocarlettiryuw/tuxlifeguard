@@ -1,0 +1,48 @@
+Window.SetBackgroundTopColor(0.016, 0.063, 0.110);
+Window.SetBackgroundBottomColor(0.051, 0.200, 0.314);
+
+logo.img = Image("logo.png");
+nome.img = Image("nome.png");
+punto.img = Image("punto.png");
+
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() / 2;
+
+logo.spr = Sprite(logo.img);
+nome.spr = Sprite(nome.img);
+nome.spr.SetPosition(cx - nome.img.GetWidth() / 2, cy + 110, 2);
+for (i = 0; i < 5; i++) {
+  punti[i] = Sprite(punto.img);
+  punti[i].SetPosition(cx - 65 + i * 30, cy + 205, 2);
+  punti[i].SetOpacity(0.2);
+}
+
+t = 0;
+fun aggiorna() {
+  t++;
+  logo.spr.SetPosition(cx - logo.img.GetWidth() / 2, cy - 160 + 9 * Math.Sin(t / 22), 1);
+  for (i = 0; i < 5; i++)
+    punti[i].SetOpacity(0.35 + 0.35 * Math.Sin(t / 9 - i * 0.8));
+}
+Plymouth.SetRefreshFunction(aggiorna);
+
+msg.spr = Sprite();
+fun messaggio(testo) {
+  img = Image.Text(testo, 1, 1, 1);
+  msg.spr.SetImage(img);
+  msg.spr.SetPosition(cx - img.GetWidth() / 2, cy + 250, 3);
+}
+Plymouth.SetMessageFunction(messaggio);
+
+dom.spr = Sprite();
+fun password(domanda, pallini) {
+  s = domanda + "  ";
+  for (i = 0; i < pallini; i++) s = s + "*";
+  img = Image.Text(s, 1, 1, 1);
+  dom.spr.SetImage(img);
+  dom.spr.SetPosition(cx - img.GetWidth() / 2, cy + 280, 3);
+  dom.spr.SetOpacity(1);
+}
+fun normale() { dom.spr.SetOpacity(0); }
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayNormalFunction(normale);

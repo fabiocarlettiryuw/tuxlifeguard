@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lanterna
+Comment=Antimalware con ClamAV e YARA
+Exec=lanterna
+Icon=tuxlifeguard
+Terminal=false
+Categories=System;Security;

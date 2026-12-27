@@ -1,0 +1,9 @@
+# diagnosi hardware
+smartmontools
+nvme-cli
+hdparm
+stress-ng
+lshw
+inxi
+dmidecode
+lm-sensors

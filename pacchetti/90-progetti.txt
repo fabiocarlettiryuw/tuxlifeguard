@@ -1,0 +1,18 @@
+# dipendenze dei progetti di Fabio
+python3-venv
+python3-pip
+python3-tk
+python3-watchdog
+python3-requests
+python3-cryptography
+python3-asn1crypto
+python3-dnspython
+python3-reportlab
+python3-warcio
+chromium
+avahi-daemon
+avahi-utils
+miniupnpc
+whois
+inotify-tools
+ed

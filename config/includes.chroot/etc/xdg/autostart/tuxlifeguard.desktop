@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TuxLifeguard
+GenericName=Soccorso del sistema
+Comment=Ripara l'avvio, recupera file, reimposta password
+Exec=tuxlifeguard
+Icon=tuxlifeguard
+Terminal=false
+Categories=System;

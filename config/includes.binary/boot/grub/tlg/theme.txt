@@ -1,0 +1,42 @@
+desktop-image: "sfondo.png"
+desktop-image-scale-method: "crop"
+title-text: ""
+terminal-font: "TLGm Regular 18"
+terminal-left: "8%"
+terminal-top: "12%"
+terminal-width: "84%"
+terminal-height: "76%"
+
++ boot_menu {
+	left = 8%
+	top = 31%
+	width = 54%
+	height = 48%
+	item_font = "TLG Bold 22"
+	item_color = "#c9d8e3"
+	selected_item_font = "TLG Bold 22"
+	selected_item_color = "#ffc845"
+	item_height = 38
+	item_padding = 6
+	item_spacing = 8
+	icon_width = 0
+	item_icon_space = 0
+	scrollbar = false
+}
++ label {
+	id = "__timeout__"
+	left = 8%
+	top = 86%
+	width = 60%
+	text = "Avvio automatico tra %d secondi"
+	font = "TLGp Regular 16"
+	color = "#ffffff"
+}
++ label {
+	left = 8%
+	top = 91%
+	width = 80%
+	text = "Frecce e Invio per scegliere. E per modificare la voce, C per la console."
+	font = "TLGp Regular 16"
+	color = "#9fb6c6"
+}

@@ -1,0 +1,50 @@
+#!/bin/bash
+# Menu di avvio: lo stesso GRUB per UEFI e BIOS. Gira dentro binary/.
+set -euo pipefail
+echo "I: [TLG] menu di avvio"
+[ -d live ] || cd binary
+G=boot/grub
+K=$(ls -1 live/vmlinuz* | sort -V | tail -1)
+V=${K#live/vmlinuz}
+I=live/initrd.img$V
+[ -f "$I" ] || I=$(ls -1 live/initrd* | sort -V | tail -1)
+. ../config.env
+APPEND="boot=live components quiet splash username=${LIVE_USER} hostname=${LIVE_HOSTNAME} noeject"
+sed -e "s|@KERNEL@|/$K|g; s|@INITRD@|/$I|g; s|@APPEND@|$APPEND|g" \
+    -e "s|@VERSIONE@|${DISTRO_VERSION}|g" $G/tlg/grub.cfg.in > $G/grub.cfg
+rm -f $G/tlg/grub.cfg.in
+if grep -n '@[A-Z]*@' $G/grub.cfg; then echo "E: [TLG] segnaposto rimasti nel menu"; exit 1; fi
+
+# memtest86+ (UEFI e BIOS): il pacchetto lo mette in /boot del chroot
+for f in ../chroot/boot/mt86+x64 ../chroot/boot/memtest86+x64.bin; do
+  [ -f "$f" ] && { cp "$f" live/memtest; break; }
+done
+[ -f live/memtest ] || echo "W: [TLG] memtest86+ non trovato, la voce non comparira'"
+
+printf '%s %s "%s" - %s LIVE\n' "$DISTRO_NAME" "$DISTRO_VERSION" "$DISTRO_CODENAME" "$ARCH" > .disk/info
+
+# BIOS: isolinux passa subito la mano a GRUB; con Maiusc premuto resta il prompt di riserva
+P=/usr/lib/grub/i386-pc
+if [ -d isolinux ] && [ -d $P ]; then
+  mkdir -p $G/i386-pc
+  cp $P/*.mod $P/*.lst $G/i386-pc/
+  tmp=$(mktemp -d)
+  printf 'search --no-floppy --file --set=root /boot/grub/tlg/theme.txt\nset prefix=($root)/boot/grub\n' > "$tmp/c"
+  grub-mkimage -d $P -O i386-pc -p /boot/grub -c "$tmp/c" -o "$tmp/core" \
+    biosdisk iso9660 part_msdos part_gpt search search_fs_file normal configfile
+  cat $P/lnxboot.img "$tmp/core" > isolinux/grub.krn
+  rm -rf "$tmp"
+  cat > isolinux/isolinux.cfg <<CFG
+default grub
+prompt 0
+timeout 0
+label grub
+  linux /isolinux/grub.krn
+label live
+  linux /$K
+  initrd /$I
+  append $APPEND locales=it_IT.UTF-8 timezone=Europe/Rome keyboard-layouts=it
+CFG
+else
+  echo "W: [TLG] avvio BIOS non personalizzato"
+fi

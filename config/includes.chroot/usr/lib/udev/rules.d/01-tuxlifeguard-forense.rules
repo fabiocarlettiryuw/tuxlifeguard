@@ -1,0 +1,4 @@
+# Attiva solo con "tlg_forense" sulla riga del kernel: ogni disco diventa di sola lettura
+# appena compare. Per autorizzare un disco di destinazione: sudo tlg sblocca-scrittura
+ACTION=="add", SUBSYSTEM=="block", KERNEL!="loop*|ram*|zram*|dm-*|sr*|md*", IMPORT{cmdline}="tlg_forense"
+ACTION=="add", SUBSYSTEM=="block", ENV{tlg_forense}=="1", PROGRAM="/usr/sbin/blockdev --setro $devnode", ENV{UDISKS_AUTO}="0"

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Riduce la ISO. I file di copyright restano: li chiedono le licenze.
+set -u
+echo "I: [TLG] pulizia"
+apt-get clean || true
+find /usr/share/doc -type f ! -name 'copyright*' ! -path '*/tuxlifeguard/*' -delete 2>/dev/null || true
+find /usr/share/doc -type d -empty -delete 2>/dev/null || true
+find /usr/share/man -mindepth 1 -maxdepth 1 -type d ! -name 'man*' ! -name 'it*' -exec rm -rf {} + 2>/dev/null || true
+rm -rf /root/.cache /root/.npm /tmp/* /var/lib/clamav/*.cld
+find /var/log -type f -exec truncate -s 0 {} + 2>/dev/null || true
+exit 0

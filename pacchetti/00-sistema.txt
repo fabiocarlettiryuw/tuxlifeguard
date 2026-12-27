@@ -1,0 +1,41 @@
+# base, firmware e rete
+! linux-image-amd64
+! live-boot
+! live-config
+! live-config-systemd
+! systemd-sysv
+! sudo
+! locales
+! console-setup
+! keyboard-configuration
+! ca-certificates
+! curl
+! wget
+! git
+! gnupg
+! network-manager
+wpasupplicant
+firmware-linux
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-mediatek
+pciutils
+usbutils
+rsync
+nano
+vim
+mc
+tmux
+htop
+ncdu
+less
+file
+tree
+7zip
+unzip
+zstd
+xz-utils
+bash-completion
+man-db

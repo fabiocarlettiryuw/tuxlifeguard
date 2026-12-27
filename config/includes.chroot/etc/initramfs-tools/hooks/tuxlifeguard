@@ -1,0 +1,9 @@
+#!/bin/sh
+PREREQ="udev"
+[ "$1" = prereqs ] && { echo "$PREREQ"; exit 0; }
+. /usr/share/initramfs-tools/hook-functions
+mkdir -p "$DESTDIR/usr/lib/udev/rules.d"
+cp /usr/lib/udev/rules.d/01-tuxlifeguard-forense.rules "$DESTDIR/usr/lib/udev/rules.d/"
+# il busybox dell'initramfs puo' non avere blockdev: si porta quello vero
+rm -f "$DESTDIR/usr/sbin/blockdev"
+copy_exec /usr/sbin/blockdev /usr/sbin

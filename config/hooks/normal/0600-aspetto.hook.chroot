@@ -1,0 +1,49 @@
+#!/bin/bash
+# Sfondo, schermata di accesso, Plymouth, icona, pannello, terminale
+set -u
+echo "I: [TLG] aspetto"
+B=/usr/share/backgrounds/tuxlifeguard.png
+update-alternatives --install /usr/share/images/desktop-base/desktop-background desktop-background "$B" 200 || true
+update-alternatives --set desktop-background "$B" || true
+
+G=/etc/lightdm/lightdm-gtk-greeter.conf
+if [ -f "$G" ]; then
+  grep -q '^\[greeter\]' "$G" || echo '[greeter]' >> "$G"
+  sed -i '/^background=/d' "$G"
+  sed -i "/^\[greeter\]/a background=$B" "$G"
+fi
+
+T=/usr/share/plymouth/themes/tuxlifeguard
+if command -v plymouth-set-default-theme >/dev/null && [ -f "$T/tuxlifeguard.plymouth" ]; then
+  plymouth-set-default-theme tuxlifeguard || echo "W: [TLG] tema Plymouth non impostato"
+else
+  echo "W: [TLG] Plymouth assente"
+fi
+
+I=/usr/share/icons/hicolor
+mkdir -p $I/scalable/apps && cp /usr/share/tuxlifeguard/logo.svg $I/scalable/apps/tuxlifeguard.svg
+mkdir -p /etc/skel/Desktop
+cp /usr/share/applications/tuxlifeguard.desktop /etc/skel/Desktop/
+chmod +x /etc/skel/Desktop/tuxlifeguard.desktop
+
+# niente montaggio automatico: su un disco da soccorrere decide chi guarda
+mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+cat > /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/thunar-volman.xml <<'X'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="thunar-volman" version="1.0">
+  <property name="automount-drives" type="empty"><property name="enabled" type="bool" value="false"/></property>
+  <property name="automount-media" type="empty"><property name="enabled" type="bool" value="false"/></property>
+</channel>
+X
+
+if ! grep -q 'TuxLifeguard logo' /etc/bash.bashrc; then
+cat >> /etc/bash.bashrc <<'S'
+
+# --- TuxLifeguard logo ---
+if [ -n "${PS1:-}" ] && [ -z "${TLG_LOGO:-}" ] && [ -t 1 ]; then
+  export TLG_LOGO=1
+  tlg-logo
+fi
+S
+fi
+exit 0
