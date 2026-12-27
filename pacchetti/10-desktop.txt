@@ -14,7 +14,6 @@ xarchiver
 mousepad
 ristretto
 network-manager-applet
-network-manager-gnome
 pipewire-audio
 pavucontrol
 firefox-esr

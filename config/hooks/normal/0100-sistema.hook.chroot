@@ -8,7 +8,6 @@ locale-gen || echo "W: [TLG] locale-gen fallito"
 echo 'LANG=it_IT.UTF-8' > /etc/default/locale
 sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="it"/' /etc/default/keyboard || true
 ln -sf /usr/share/zoneinfo/Europe/Rome /etc/localtime
-echo "Europe/Rome" > /etc/timezone
 mkdir -p /etc/live/config.conf.d
 cat > /etc/live/config.conf.d/10-tuxlifeguard.conf <<CONF
 LIVE_USERNAME="${LIVE_USER}"

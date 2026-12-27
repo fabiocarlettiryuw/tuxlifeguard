@@ -1,0 +1,9 @@
+#!/bin/sh
+# live-config lascia il fuso su UTC in Debian testing: qui si usa quello scelto nel menu di avvio.
+z=
+for p in $(cat /proc/cmdline); do
+  case "$p" in live-config.timezone=*|timezone=*) z="${p#*timezone=}" ;; esac
+done
+case "$z" in ''|/*|*..*) exit 0 ;; esac
+[ -f "/usr/share/zoneinfo/$z" ] && ln -sfn "/usr/share/zoneinfo/$z" /etc/localtime
+exit 0
