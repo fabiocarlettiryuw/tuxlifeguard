@@ -7,10 +7,12 @@ cd /build || exit 1
 rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
 echo "deb ${DEBIAN_MIRROR} ${DEBIAN_SUITE} main contrib non-free non-free-firmware" > /etc/apt/sources.list
 apt-get update -qq || { echo "ERRORE: mirror Debian non raggiungibile"; exit 1; }
+mkdir -p config/package-lists
 rm -f config/package-lists/tlg-*.list.chroot
 : > pacchetti/esito.txt
 tutti=(); mancano_forti=()
 for f in pacchetti/[0-9]*.txt; do
+  echo "  $(basename "$f" .txt)..."
   lista="config/package-lists/tlg-$(basename "$f" .txt).list.chroot"
   : > "$lista"
   while read -r a b _; do
